@@ -1,6 +1,7 @@
 <?php
 require_once 'site.php';
 require 'connect_db.php';
+require_once 'function/alert.php';
 if (!empty($_POST['username']) && !empty($_POST['password_cu']) && !empty($_POST['password_moi'])) {
 	$username = $_POST['username'];
 	$password_cu = md5($_POST['password_cu']);
@@ -11,24 +12,15 @@ if (!empty($_POST['username']) && !empty($_POST['password_cu']) && !empty($_POST
 	if ($count > 0) {
 		$sql_update = mysqli_query($conn, "UPDATE account SET password ='" . $password_moi . "' WHERE username = '$username'");
 		$type = $row->fetch_assoc()['account_type'];
-		echo "<script>
-                    alert('Đổi mật khẩu thành công!');
-                    if ($type == 0) {
-                        window.location.href = 'index.php';
-                    } else {
-                        window.location.href = 'admin/index_admin.php';
-                    }
-                </script>";
+		$target = $type == 0 ? 'index.php' : 'admin/index_admin.php';
+		alertAndRedirect('Đổi mật khẩu thành công!', $target);
 	} else {
-		echo "<script>
-                    alert('Sai tài khoản hoặc mật khẩu cũ! Vui lòng nhập lại');
-                    history.back();
-                </script>";
+		alertAndBack('Sai tài khoản hoặc mật khẩu cũ! Vui lòng nhập lại');
 		unset($_POST);
 	}
 }
 loadHeader();
-echo '<link rel="stylesheet" href="style/change-pwd.css"/>';
+loadAssets('change-pwd');
 loadMenu();
 ?>
 

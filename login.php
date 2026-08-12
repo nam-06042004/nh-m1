@@ -18,16 +18,14 @@
                 exit();
             }
         } else {
-            echo "<script>
-                    history.back();
-                    alert('Sai tên đăng nhập hoặc mật khẩu!');
-                </script>";
+            require_once('function/alert.php');
+            alertAndBack('Sai tên đăng nhập hoặc mật khẩu!');
             unset($_POST);
             exit();
         }
     }
     
-    echo '<link rel="stylesheet" href="style/login.css">';
+    loadAssets('login');
     loadMenu();
 ?>
 <section>

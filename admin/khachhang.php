@@ -17,16 +17,7 @@ echo '<script defer src="../js/search_admin.js"></script>';
             <?php
 require '../connect_db.php';
 require_once 'function/process_search.php';
-if (isset($_GET['key'])) {
-	$key = $_GET['key'];
-	tim_khachhang($key);
-} else {
-	$sql = "SELECT * FROM account where account_type = '0'";
-	$query = mysqli_query($conn, $sql);
-	while ($row = mysqli_fetch_array($query)) {
-		load_customer($row);
-	}
-}
+renderListing($conn, "SELECT * FROM account where account_type = '0'", 'load_customer', 'tim_khachhang');
 ?>
     </table>
 </div>

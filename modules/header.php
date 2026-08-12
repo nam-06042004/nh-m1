@@ -12,4 +12,5 @@
     <link rel="stylesheet" href="./style/menu.css">
     <link rel="stylesheet" href="./style/footer.css">
     <link rel="stylesheet" href="./fontawesome/css/all.min.css">
+    <script src="./js/ajax.js"></script>
     <script defer src="./js/menu.js"></script>

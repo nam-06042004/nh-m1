@@ -1,9 +1,7 @@
 <?php
     require_once('site.php');
     loadHeader();
-    echo '<link rel="stylesheet" href="style/base.css">
-        <link rel="stylesheet" href="style/register.css"/>
-        <script defer src="js/register.js"></script>">';
+    loadAssets(array('base', 'register'), 'register');
     loadMenu();
 
     if(isset($_POST['btn-register']))
@@ -17,15 +15,16 @@
         $phonenumber = $_POST['phone-number'];
         $shippingaddress  = $_POST['shipping-address'];
         require 'connect_db.php';
+        require_once 'function/alert.php';
 
         $sql = "SELECT * FROM account WHERE username = '$username' OR email = '$email' OR phone_number = '$phonenumber' LIMIT 1";
         $result = mysqli_query($conn, $sql);
         if (mysqli_num_rows($result) > 0) {
-            echo '<script>alert("Tên đăng ký, email hoặc số điện thoại đã được sử dụng!"); history.back();</script>';
+            alertAndBack('Tên đăng ký, email hoặc số điện thoại đã được sử dụng!');
         } else {
             $sql =  "INSERT INTO account VALUES ('$username','$password', FALSE,'$fullname','$currentaddress','$email','$phonenumber','$shippingaddress')";
             mysqli_query($conn, $sql);
-            echo '<script>alert("Đăng ký thành công!"); window.location="login.php";</script>';
+            alertAndRedirect('Đăng ký thành công!', 'login.php');
             exit();
         }
     }

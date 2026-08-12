@@ -1,8 +1,7 @@
 <?php
     require_once('site.php');
     loadHeader();
-    echo '<link rel="stylesheet" href="style/index.css">
-    <script defer src="js/index.js"></script>';
+    loadAssets('index', 'index');
     loadMenu();
 ?>
 <section id="Slider">

@@ -1,8 +1,7 @@
 <?php
     require_once 'site.php';
     loadHeader();
-    echo '<link rel="stylesheet" href="style/products.css">
-    <script defer type="text/javascript" src="js/products.js"></script>';
+    loadAssets('products', 'products');
     loadMenu();
     require_once 'function/price.php';
     require_once 'function/image.php';

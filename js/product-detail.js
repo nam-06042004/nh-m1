@@ -78,24 +78,7 @@ sizes.forEach(function(item) {
     }
 })
 
-let plus = document.querySelector('.fa-plus');
-let minus = document.querySelector('.fa-minus');
-
-plus.onclick = function() {
-    soluonginput = parseInt(quantityInput.value);
-    soluonginputmax = parseInt(quantityInput.max);
-    if (soluonginput < soluonginputmax) {
-        quantityInput.value++;
-    }
-}
-
-minus.onclick = function() {
-    soluonginput = parseInt(quantityInput.value);
-    soluonginputmax = parseInt(quantityInput.max);
-    if (soluonginput > 1) {
-        quantityInput.value--;
-    }
-}
+bindQuantityControls();
 
 let tabHeaders = document.querySelectorAll('.tab__header > span');
 let tabBodies = document.querySelectorAll('.tab__body > div');
@@ -140,23 +123,13 @@ btnAddToCart.onclick = function() {
 }
 
 function update_number(id, values, size) {
-    var xhttp = new XMLHttpRequest();
-    xhttp.open("POST", "function/update_product-detail.php");
-    xhttp.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhttp.send('U=update&pro_id=' + id + '&quantity=' + values + '&size=' + size);
+    postForm("function/update_product-detail.php", { U: 'update', pro_id: id, quantity: values, size: size });
 }
 
 function laysp(id, size) {
-    var xhttp = new XMLHttpRequest();
-    xhttp.onreadystatechange = function() {
-        if (this.readyState == 4 && this.status == 200) {
-            text = this.responseText;
-            quantityInput.max = text;
-        }
-    };
-    xhttp.open("POST", "function/process_size.php");
-    xhttp.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhttp.send('U=2&prod_id=' + id + '&size=' + size);
+    postForm("function/process_size.php", { U: '2', prod_id: id, size: size }, function(response) {
+        quantityInput.max = response;
+    });
 }
 
 function loggedIn(){
