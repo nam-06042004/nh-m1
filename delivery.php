@@ -2,14 +2,13 @@
 require_once 'site.php';
 loadHeader();
 require_once 'function/directToLoginIfNot.php';
-echo '<link rel="stylesheet" href="style/styledelivery.css">
-    <script defer src="js/delivery.js"></script>">';
+loadAssets('styledelivery', 'delivery');
 loadMenu();
 
-require_once 'function/price.php';
+require_once 'function/cart.php';
+require_once 'function/alert.php';
 require 'connect_db.php';
 $username = $_SESSION['username'];
-$isBuyNow = isset($_GET['prod_id']) && isset($_GET['size']);
 $sql = "SELECT `fullname`,`phone_number`,`shipping_address` FROM `account` where username = '$username' ";
 $result = $conn->query($sql);
 if ($rows = $result->fetch_array()) {
@@ -23,14 +22,7 @@ if ($rows = $result->fetch_array()) {
 		$sql = "UPDATE `account` SET `fullname`='$hoten', `phone_number`='$sodt',`shipping_address`='$diachi' WHERE username = '" . $username . "'";
 		$conn->query($sql);
 
-        $sql = "SELECT product.prod_id, cart.size, cart.quantity, product.price, promotion.calc_unit, promo_price
-                FROM cart JOIN product ON cart.prod_id = product.prod_id LEFT JOIN promotion ON product.promo_code = promotion.promo_code
-                where username = '" . $_SESSION['username'] . "' ";
-        if ($isBuyNow) {
-            $sql .= "AND product.prod_id = '".$_GET['prod_id']."' AND cart.size = '".$_GET['size']."'";
-        }
-
-		$result = $conn->query($sql);
+		$result = cartQuery($conn, "product.prod_id, cart.size, cart.quantity, product.price, promotion.calc_unit, promo_price", $username);
 		if ($result->num_rows > 0) {
 			$sql = "INSERT INTO `order`(`username`, `fullname`, `phone_number`, `shipping_address`, `pay_date`) VALUES ('$username', '$hoten', '$sodt', '$diachi', CURRENT_TIMESTAMP)";
 			$conn->query($sql);
@@ -63,15 +55,9 @@ if ($rows = $result->fetch_array()) {
                 $sql="Delete from cart where username = '$username' and prod_id='".$_GET['prod_id']."' and size='".$_GET['size']."'";
             }
 			$conn->query($sql);
-			echo '<script>
-                    alert("Đã thanh toán thành công!");
-                    location.href = "./";
-                    </script>';
+			alertAndRedirect('Đã thanh toán thành công!', './');
 		} else {
-			echo '<script>
-                    alert("Thanh toán thất bại, không có sản phẩm trong giỏ hàng!");
-                    location.href = "./";
-                    </script>';
+			alertAndRedirect('Thanh toán thất bại, không có sản phẩm trong giỏ hàng!', './');
 		}
 	}
 }
@@ -110,52 +96,18 @@ if ($rows = $result->fetch_array()) {
                 <tbody>
                 <?php
                 require "connect_db.php";
-                if ($isBuyNow) {
-                	$sql = "SELECT product.prod_name, cart.quantity, cart.size, product.price, promotion.calc_unit, promo_price
-                            FROM cart JOIN product ON cart.prod_id = product.prod_id LEFT JOIN promotion ON product.promo_code = promotion.promo_code
-                            where username = '" . $_SESSION['username'] . "' AND cart.prod_id='" . $_GET['prod_id'] . "' AND cart.size='" . $_GET['size'] . "'";
-                	$result = $conn->query($sql);
-                	if ($result->num_rows > 0) {
-                		$tongtien = 0;
-                		while ($rows = $result->fetch_array()) {
-                			$sl_giohang = $rows[1];
-                			$price_sp = $rows[3];
-                			$donvi = $rows[4];
-                			$gia = $rows[5];
-                			$GiaSauGiam = getPrice($price_sp, $gia, $donvi) * $sl_giohang;
-                			$numberformat = number_format($GiaSauGiam, 0, '', '.');
-                			$tongtien = $tongtien + $GiaSauGiam;
-                    		echo "<tr>
-                                    <td>$rows[0]</td>
-                                    <td>$rows[1]</td>
-                                    <td class='size'>$rows[2]</td>
-                                    <td class='thanhtien'><p>$numberformat<sup>đ</sup></p></td>
-                                </tr>";
-                		}
-                	}
-                } else {
-                	$sql = "SELECT product.prod_name, cart.quantity, cart.size, product.price,  promotion.calc_unit, promo_price
-                            FROM cart JOIN product ON cart.prod_id = product.prod_id LEFT JOIN promotion ON product.promo_code = promotion.promo_code
-                            where username = '" . $_SESSION['username'] . "' ";
-                	$result = $conn->query($sql);
-                	$tongtien = 0;
-                	if ($result->num_rows > 0) {
-                		while ($rows = $result->fetch_array()) {
-                			$sl_giohang = $rows[1];
-                			$price_sp = $rows[3];
-                			$donvi = $rows[4];
-                			$gia = $rows[5];
-                			$GiaSauGiam = getPrice($price_sp, $gia, $donvi) * $sl_giohang;
-                			$numberformat = formatPrice($GiaSauGiam);
-                			$tongtien = $tongtien + $GiaSauGiam;
-                			echo "<tr>
-                                <td>$rows[0]</td>
-                                <td>$rows[1]</td>
-                                <td class='size'>$rows[2]</td>
-                                <td class='thanhtien'><p>$numberformat<sup>đ</sup></p></td>
-                            </tr>";
-                		}
-                	}
+                $result = cartQuery($conn, "product.prod_name, cart.quantity, cart.size, product.price, promotion.calc_unit, promo_price", $username);
+                $tongtien = 0;
+                while ($rows = $result->fetch_array()) {
+                	$GiaSauGiam = getPrice($rows[3], $rows[5], $rows[4]) * $rows[1];
+                	$numberformat = formatPrice($GiaSauGiam);
+                	$tongtien += $GiaSauGiam;
+                	echo "<tr>
+                            <td>$rows[0]</td>
+                            <td>$rows[1]</td>
+                            <td class='size'>$rows[2]</td>
+                            <td class='thanhtien'><p>$numberformat<sup>đ</sup></p></td>
+                        </tr>";
                 }
                 $tongtien = formatPrice($tongtien);
                 echo '

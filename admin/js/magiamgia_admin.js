@@ -88,10 +88,13 @@ btn_message_cancel.addEventListener("click", function() {
 })
 
 function insert_discount(input_macode, input_tencode, input_tiengiam, input_donvitinh) {
-    var xhttp = new XMLHttpRequest();
-    xhttp.open("POST", "function/process_insert_mgg.php", false);
-    xhttp.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhttp.send('U=insert&macode=' + input_macode.value + '&tencode=' + input_tencode.value + '&tiengiam=' + input_tiengiam.value + '&donvitinh=' + input_donvitinh.value);
+    postForm("function/process_insert_mgg.php", {
+        U: 'insert',
+        macode: input_macode.value,
+        tencode: input_tencode.value,
+        tiengiam: input_tiengiam.value,
+        donvitinh: input_donvitinh.value
+    }, null, false);
 }
 
 function xoamgg(x) {
@@ -105,8 +108,5 @@ function xoamgg(x) {
 }
 
 function delete_mgg(id) {
-    var xhttp = new XMLHttpRequest();
-    xhttp.open("POST", "function/process_insert_mgg.php", true);
-    xhttp.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhttp.send('U=delete&macode=' + id);
+    postForm("function/process_insert_mgg.php", { U: 'delete', macode: id });
 }

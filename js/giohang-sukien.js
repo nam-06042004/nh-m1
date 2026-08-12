@@ -104,41 +104,11 @@ function tongsl(x) {
 }
 
 function update_number(id, values, size1) {
-    var xhttp = new XMLHttpRequest();
-    xhttp.open("POST", "function/update_cart.php", true);
-    xhttp.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhttp.send('U=update&pro_id=' + id + '&quantity=' + values + '&size=' + size1);
+    postForm("function/update_cart.php", { U: 'update', pro_id: id, quantity: values, size: size1 });
 }
 
 function delete_item(id, size1) {
-    var xhttp = new XMLHttpRequest();
-    xhttp.open("POST", "function/update_cart.php", true);
-    xhttp.setRequestHeader('Content-Type', 'application/x-www-form-urlencoded');
-    xhttp.send('U=delete&pro_id=' + id + '&size=' + size1);
+    postForm("function/update_cart.php", { U: 'delete', pro_id: id, size: size1 });
 }
 
-let plus = document.querySelectorAll('.fa-plus');
-let minus = document.querySelectorAll('.fa-minus');
-plus.forEach(item => {
-    item.onclick = function() {
-        let quantityInput = item.previousElementSibling;
-        soluonginput = parseInt(quantityInput.value);
-        soluonginputmax = parseInt(quantityInput.max);
-        if (soluonginput < soluonginputmax) {
-            quantityInput.value++;
-            onChangeValue(quantityInput);
-        }
-    }
-})
-
-minus.forEach(item => {
-    item.onclick = function() {
-        let quantityInput = item.nextElementSibling;
-        soluonginput = parseInt(quantityInput.value);
-        soluonginputmax = parseInt(quantityInput.max);
-        if (soluonginput > 1) {
-            quantityInput.value--;
-            onChangeValue(quantityInput);
-        }
-    }
-})
+bindQuantityControls(onChangeValue);

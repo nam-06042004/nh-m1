@@ -1,8 +1,8 @@
 <?php
-    require_once 'modules/header.php';
-    echo '<link rel="stylesheet" href="style/product-detail.css">
-        <script defer type="text/javascript" src="js/product-detail.js"></script>';
-    require_once 'modules/menu.php';
+    require_once 'site.php';
+    loadHeader();
+    loadAssets('product-detail', array('quantity', 'product-detail'));
+    loadMenu();
     require_once "connect_db.php";
     require_once 'function/price.php';
     include_once 'function/image.php';
@@ -118,5 +118,5 @@
     			</div>
     		</div>';
 }
-    require 'modules/footer.php';
+    loadFooter();
 ?>

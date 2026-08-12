@@ -1,20 +1,11 @@
 <?php
-session_start();
-require "../connect_db.php";
+require_once 'cart_write.php';
+
 $kh = $_SESSION['username'];
 if ($_POST['U'] == 'update') {
-	update_number($kh, $conn);
+	cartUpdateQuantity($conn, $kh, $_POST['pro_id'], $_POST['size'], $_POST['quantity']);
 }
 if ($_POST['U'] == 'delete') {
-	delete_sp($kh, $conn);
+	cartDeleteItem($conn, $kh, $_POST['pro_id'], $_POST['size']);
 }
-function update_number($kh, $conn) {
-	$sql1 = "UPDATE cart SET quantity='" . $_POST['quantity'] . "' where username='" . $kh . "' AND prod_id='" . $_POST['pro_id'] . "' AND size='" . $_POST['size'] . "' ";
-	mysqli_query($conn, $sql1);
-}
-function delete_sp($kh, $conn) {
-	$sql2 = "DELETE FROM cart WHERE username='" . $kh . "' AND prod_id='" . $_POST['pro_id'] . "' AND size='" . $_POST['size'] . "'";
-	mysqli_query($conn, $sql2);
-}
-
 ?>

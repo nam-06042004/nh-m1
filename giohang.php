@@ -2,9 +2,8 @@
 require_once 'site.php';
 loadHeader();
 require_once 'function/directToLoginIfNot.php';
-require_once 'function/price.php';
-echo '<link rel="stylesheet" href="style/giohangmain.css">
-    <script defer src="js/giohang-sukien.js"></script>';
+require_once 'function/cart.php';
+loadAssets('giohangmain', array('quantity', 'giohang-sukien'));
 loadMenu();
 ?>
     <section class="cart-content">
@@ -25,15 +24,7 @@ loadMenu();
                 require 'connect_db.php';
                 $kh = $_SESSION['username'];
                 $check = isset($_GET['prod_id'])? "true" : "false";
-                $sql = "SELECT cart.username,cart.prod_id,cart.size,cart.quantity,product.prod_name,product.price, promotion.promo_code, promo_price, calc_unit
-                            FROM cart JOIN product ON cart.prod_id=product.prod_id
-                            LEFT JOIN promotion ON product.promo_code = promotion.promo_code ";
-                if (isset($_GET['prod_id']) && isset($_GET['size'])) {
-                    $sql .= "WHERE cart.username='" . $kh . "' AND cart.prod_id='" . $_GET['prod_id'] . "' AND cart.size='" . $_GET['size'] . "' LIMIT 1";
-                } else {
-                	$sql .= "WHERE cart.username='" . $kh . "'";
-                }
-                $kq = mysqli_query($conn, $sql);
+                $kq = cartQuery($conn, "cart.username,cart.prod_id,cart.size,cart.quantity,product.prod_name,product.price, promotion.promo_code, promo_price, calc_unit", $kh);
                 require 'function/image.php';
                 while ($row = mysqli_fetch_array($kq)) {
                 	$sqlmax = "SELECT * from size where prod_id='" . $row['prod_id'] . "'";
@@ -73,12 +64,7 @@ loadMenu();
                         <td>Tổng sản phẩm</td>
                         <?php
                         $kh = $_SESSION['username'];
-                        if (isset($_GET['prod_id']) && isset($_GET['size'])) {
-                        	$sql1 = "SELECT `quantity` FROM `cart` WHERE `username`='$kh' AND cart.prod_id='" . $_GET['prod_id'] . "' AND cart.size='" . $_GET['size'] . "' LIMIT 1";
-                        } else {
-                        	$sql1 = "SELECT SUM(`quantity`) FROM `cart` WHERE `username` = '$kh'";
-                        }
-
+                        $sql1 = "SELECT SUM(`quantity`) FROM `cart` " . cartWhere($kh);
                         $results = $conn->query($sql1);
                         $rows = $results->fetch_array();
                         $soluong = 0;
@@ -91,22 +77,8 @@ loadMenu();
                         <td>Tổng tiền hàng</td>
                         <?php
                         $kh = $_SESSION['username'];
-                        $sql1 = "SELECT cart.quantity, price, promotion.promo_code, promo_price, calc_unit
-                                FROM `cart` JOIN `product` ON cart.prod_id = product.prod_id
-                                LEFT JOIN promotion ON product.promo_code = promotion.promo_code ";
-                        if (isset($_GET['prod_id']) && isset($_GET['size'])) {
-                        	$sql1 .= "WHERE cart.username = '$kh' AND cart.prod_id='" . $_GET['prod_id'] . "' AND cart.size='" . $_GET['size'] . "' LIMIT 1";
-                        } else {
-                        	$sql1 .= "WHERE cart.username = '$kh'";
-                        }
-                        $results = $conn->query($sql1);
-                        $rows = $results->fetch_all(MYSQLI_ASSOC);
-                        $sum = 0;
-                        forEach($rows as $item) {
-                            $discountPrice = getPrice($item['price'], $item['promo_price'], $item['calc_unit']);
-                            $sum += $item['quantity'] * $discountPrice;
-                        }
-                        $sum = formatPrice($sum);
+                        $results = cartQuery($conn, "cart.quantity, price, promotion.promo_code, promo_price, calc_unit", $kh);
+                        $sum = formatPrice(cartTotal($results->fetch_all(MYSQLI_ASSOC)));
                         echo '<td class="sizing-right-money"><span>' . $sum . '</span>đ</td>';?>
                     </tr>
                 </table>
