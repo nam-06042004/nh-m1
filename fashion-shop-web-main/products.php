@@ -6,15 +6,23 @@
     loadMenu();
     require_once 'function/price.php';
     require_once 'function/image.php';
-    if (empty($_GET['filter']) || empty($_GET['value'])) {
+    require_once 'function/security.php';
+
+    $allowed_filters = array('prod_name', 'cate_id', 'promo_code');
+    $allowed_sizes = array('s', 'm', 'x', 'l', 'xl');
+    $allowed_fields = array('date_added', 'price');
+    $allowed_sorts = array('asc', 'desc');
+
+    if (empty($_GET['filter']) || empty($_GET['value']) || !in_array($_GET['filter'], $allowed_filters, true)) {
     	echo '<script>window.location.href = "./"</script>';
+    	exit();
     }
     $filter = $_GET['filter'];
     $value = $_GET['value'];
-    $size = !empty($_GET['size']) ? $_GET['size'] : '';
-    $field = !empty($_GET['field']) ? $_GET['field'] : '';
-    $sort = !empty($_GET['sort']) ? $_GET['sort'] : '';
-    $current_page = !empty($_GET['page']) && $_GET['page'] > 0 ? $_GET['page'] : 1;
+    $size = !empty($_GET['size']) && in_array($_GET['size'], $allowed_sizes, true) ? $_GET['size'] : '';
+    $field = !empty($_GET['field']) && in_array($_GET['field'], $allowed_fields, true) ? $_GET['field'] : '';
+    $sort = !empty($_GET['sort']) && in_array(strtolower($_GET['sort']), $allowed_sorts, true) ? strtolower($_GET['sort']) : 'asc';
+    $current_page = !empty($_GET['page']) && (int) $_GET['page'] > 0 ? (int) $_GET['page'] : 1;
 ?>
 <section class="products">
     <div class="products-top">
@@ -24,8 +32,8 @@
             <span class="quantity"></span>
         </div>
         <form class="products-top-right" method="GET" onsubmit="removeUselessStuff();">
-            <input type="hidden" name="filter" value=<?php echo $filter; ?>>
-            <input type="hidden" name="value" value=<?php echo $value; ?>>
+            <input type="hidden" name="filter" value="<?php echo e($filter); ?>">
+            <input type="hidden" name="value" value="<?php echo e($value); ?>">
             <select name="size" id="size">
                 <option value="">Size</option>
                 <option value="s" <?php if ($size === 's') echo 'selected'; ?>>S</option>
@@ -33,8 +41,8 @@
                 <option value="l" <?php if ($size === 'l') echo 'selected'; ?>>L</option>
                <option value="xl" <?php if ($size === 'xl') echo 'selected'; ?>>XL</option>
             </select>
-            <input type="hidden" name="field" value=<?php echo $field; ?>>
-            <input type="hidden" name="sort" value=<?php echo $sort; ?>>
+            <input type="hidden" name="field" value="<?php echo e($field); ?>">
+            <input type="hidden" name="sort" value="<?php echo e($sort); ?>">
             <select id="order">
                 <option value="">Sắp xếp</option>
                 <option value="date_added desc" <?php if ($field === 'date_added') echo 'selected'; ?>>Hàng mới về</option>
@@ -42,38 +50,53 @@
                 <option value="price desc" <?php if ($field === 'price' && $sort === 'desc') echo 'selected'; ?>>Giá cao đến thấp</option>
             </select>
             <button type="submit" id="btn-filter" class="btn--black">Lọc</button>
-            <input type="hidden" name="page" value=<?php echo $current_page; ?>>
+            <input type="hidden" name="page" value="<?php echo (int) $current_page; ?>">
         </form>
     </div>
     <div class="products-content">
         <?php
         require 'connect_db.php';
+        $keywords = '';
+        $params = array();
+        $types = '';
         switch ($filter) {
             case 'prod_name':
-                $where = "WHERE UPPER(A.prod_name) LIKE UPPER('%$value%')";
+                $where = "WHERE UPPER(A.prod_name) LIKE UPPER(?)";
+                $params[] = '%' . $value . '%';
+                $types .= 's';
                 $keywords = $value;
                 break;
             case 'cate_id':
-                $sql = "SELECT cate_name FROM category WHERE $filter = '$value' LIMIT 1";
-                $result = $conn->query($sql);
-                $keywords = $result->fetch_array()[0];
-                $sql = "SELECT cate_id, parent_cate_id FROM category";
-                $result = $conn->query($sql);
+                $cate_id = filter_var($value, FILTER_VALIDATE_INT);
+                if ($cate_id === false) {
+                    echo '<script>window.location.href = "./"</script>';
+                    exit();
+                }
+                $stmt = $conn->prepare("SELECT cate_name FROM category WHERE cate_id = ? LIMIT 1");
+                $stmt->bind_param('i', $cate_id);
+                $stmt->execute();
+                $keywords = $stmt->get_result()->fetch_array()[0];
+                $stmt->close();
+                $result = $conn->query("SELECT cate_id, parent_cate_id FROM category");
                 $cate_list = $result->fetch_all(MYSQLI_ASSOC);
                 require_once 'function/products.php';
-                $cate_ID_arr = getItAndAllSubCateIDs($cate_list, $value);
+                $cate_ID_arr = array_map('intval', getItAndAllSubCateIDs($cate_list, $cate_id));
                 $cate_IDs = implode(', ', $cate_ID_arr);
-                $where = "WHERE A.$filter IN ($cate_IDs)";
+                $where = "WHERE A.cate_id IN ($cate_IDs)";
                 break;
             case 'promo_code':
                 if ($value === 'all') {
-                  $where = "WHERE B.$filter IS NOT NULL";
+                  $where = "WHERE B.promo_code IS NOT NULL";
                   $keywords = "Khuyến mãi";
                 } else {
-                    $sql = "SELECT promo_name FROM promotion WHERE promo_code = '$value' LIMIT 1";
-                    $result = $conn->query($sql);
-                    $keywords = $result->fetch_array()[0];
-                    $where = "WHERE A.$filter = '$value'";
+                    $stmt = $conn->prepare("SELECT promo_name FROM promotion WHERE promo_code = ? LIMIT 1");
+                    $stmt->bind_param('s', $value);
+                    $stmt->execute();
+                    $keywords = $stmt->get_result()->fetch_array()[0];
+                    $stmt->close();
+                    $where = "WHERE A.promo_code = ?";
+                    $params[] = $value;
+                    $types .= 's';
                 }
                 break;
             default:
@@ -84,8 +107,17 @@
         if (!empty($size)) {
         $sql .= " AND C.$size > 0";
     }
-    $result = $conn->query($sql);
+    $runQuery = function ($conn, $sql, $types, $params) {
+        $stmt = $conn->prepare($sql);
+        if ($types !== '') {
+            $stmt->bind_param($types, ...$params);
+        }
+        $stmt->execute();
+        return array($stmt, $stmt->get_result());
+    };
+    list($stmt, $result) = $runQuery($conn, $sql, $types, $params);
     $num_rows = $result->num_rows;
+    $stmt->close();
     $prods_per_page = 20;
     $num_pages = ceil($num_rows / $prods_per_page);
     $beginning_prod = ($current_page - 1) * $prods_per_page;
@@ -95,33 +127,40 @@
     } else {
     	$sql .= " ORDER BY $field $sort LIMIT $prods_per_page OFFSET $beginning_prod";
     }
+    $filter_json = json_encode($filter);
+    $keywords_json = json_encode($keywords);
+    $num_rows_json = json_encode($num_rows);
     echo <<<FILTER_RESULT
         <script>
         let phrase = document.querySelector('.filter-phrase');
         let keywordsSpan = document.querySelector('.keywords');
         let quantity = document.querySelector('.quantity');
+        let filter = $filter_json;
+        let keywords = $keywords_json;
 
-        if ('$filter' === 'prod_name') {
-            phrase.innerHTML = "Kết quả tìm kiếm";
-            keywordsSpan.innerHTML = "'$keywords'";
+        if (filter === 'prod_name') {
+            phrase.textContent = "Kết quả tìm kiếm";
+            keywordsSpan.textContent = "'" + keywords + "'";
             } else {
-                keywordsSpan.innerHTML = "$keywords";
+                keywordsSpan.textContent = keywords;
             }
-            quantity.innerHTML = ": " + $num_rows + " sản phẩm";
+            quantity.textContent = ": " + $num_rows_json + " sản phẩm";
         </script>
     FILTER_RESULT;
-        $result = $conn->query($sql);
+        list($stmt, $result) = $runQuery($conn, $sql, $types, $params);
         if ($result->num_rows > 0) {
             while ($row = $result->fetch_array()) {
                 $img_path = 'images/products/' . $row['prod_id'];
                 $images = getImages($img_path);
+                $prod_id = e($row[0]);
+                $prod_name = e($row[2]);
                 echo <<<PROD_AVATAR_NAME
                 <div class="product">
-                    <div class="product__avatar" id="$row[0]">
+                    <div class="product__avatar" id="$prod_id">
                     <img src="$img_path/$images[0]" class="product__avatar--front">
                     <img src="$img_path/$images[1]" class="product__avatar--back">
                 </div>
-                <div class="product__name" title="$row[2]">$row[2]</div>
+                <div class="product__name" title="$prod_name">$prod_name</div>
                 PROD_AVATAR_NAME;
 
                 $normal_price = formatPrice($row['price']);

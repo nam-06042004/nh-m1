@@ -8,23 +8,60 @@
 
     if(isset($_POST['btn-register']))
     {
-        $username = $_POST['username'];
-        $password = md5($_POST['password']);
-        $repassword = md5($_POST['re-password']);
-        $fullname = $_POST['fullname'];
-        $currentaddress = $_POST['current-address'];
-        $email = $_POST['email'];
-        $phonenumber = $_POST['phone-number'];
-        $shippingaddress  = $_POST['shipping-address'];
         require 'connect_db.php';
+        require_once 'function/security.php';
 
-        $sql = "SELECT * FROM account WHERE username = '$username' OR email = '$email' OR phone_number = '$phonenumber' LIMIT 1";
-        $result = mysqli_query($conn, $sql);
-        if (mysqli_num_rows($result) > 0) {
+        $username = isset($_POST['username']) ? trim($_POST['username']) : '';
+        $password = isset($_POST['password']) ? $_POST['password'] : '';
+        $repassword = isset($_POST['re-password']) ? $_POST['re-password'] : '';
+        $fullname = isset($_POST['fullname']) ? trim($_POST['fullname']) : '';
+        $currentaddress = isset($_POST['current-address']) ? trim($_POST['current-address']) : '';
+        $email = isset($_POST['email']) ? trim($_POST['email']) : '';
+        $phonenumber = isset($_POST['phone-number']) ? trim($_POST['phone-number']) : '';
+        $shippingaddress = isset($_POST['shipping-address']) ? trim($_POST['shipping-address']) : '';
+
+        $errors = array();
+        if (!preg_match('/^[A-Za-z0-9]{5,20}$/', $username)) {
+            $errors[] = 'Tên tài khoản bao gồm 5-20 kí tự, chỉ chứa A-Z, a-z, 0-9';
+        }
+        if (!preg_match('/^[A-Za-z0-9]{5,20}$/', $password)) {
+            $errors[] = 'Mật khẩu bao gồm 5-20 kí tự, chỉ chứa A-Z, a-z, 0-9';
+        }
+        if ($password !== $repassword) {
+            $errors[] = 'Mật khẩu nhập lại không khớp';
+        }
+        if ($fullname === '' || mb_strlen($fullname) > 50) {
+            $errors[] = 'Họ tên không hợp lệ';
+        }
+        if ($currentaddress === '' || $shippingaddress === '') {
+            $errors[] = 'Địa chỉ không được để trống';
+        }
+        if (!filter_var($email, FILTER_VALIDATE_EMAIL) || strlen($email) > 50) {
+            $errors[] = 'Email không hợp lệ';
+        }
+        if (!preg_match('/^0[0-9]{9}$/', $phonenumber)) {
+            $errors[] = 'Số điện thoại bao gồm 10 chữ số bắt đầu bằng số 0';
+        }
+
+        if (!empty($errors)) {
+            echo '<script>alert(' . json_encode(implode("\n", $errors)) . '); history.back();</script>';
+            exit();
+        }
+
+        $stmt = $conn->prepare('SELECT username FROM account WHERE username = ? OR email = ? OR phone_number = ? LIMIT 1');
+        $stmt->bind_param('sss', $username, $email, $phonenumber);
+        $stmt->execute();
+        $taken = $stmt->get_result()->num_rows > 0;
+        $stmt->close();
+        if ($taken) {
             echo '<script>alert("Tên đăng ký, email hoặc số điện thoại đã được sử dụng!"); history.back();</script>';
         } else {
-            $sql =  "INSERT INTO account VALUES ('$username','$password', FALSE,'$fullname','$currentaddress','$email','$phonenumber','$shippingaddress')";
-            mysqli_query($conn, $sql);
+            $hash = hashPassword($password);
+            $stmt = $conn->prepare('INSERT INTO account (username, password, account_type, fullname, current_address, email, phone_number, shipping_address)
+                VALUES (?, ?, FALSE, ?, ?, ?, ?, ?)');
+            $stmt->bind_param('sssssss', $username, $hash, $fullname, $currentaddress, $email, $phonenumber, $shippingaddress);
+            $stmt->execute();
+            $stmt->close();
             echo '<script>alert("Đăng ký thành công!"); window.location="login.php";</script>';
             exit();
         }

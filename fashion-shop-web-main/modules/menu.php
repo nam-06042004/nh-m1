@@ -23,8 +23,8 @@
                     echo '<li class="sale"><a href="products.php?filter=promo_code&value=all">SALE</a>
                         <ul class="sub-menu">';
                     while ($row = $result->fetch_assoc()) {
-                        $code = $row['promo_code'];
-                        $name = $row['promo_name'];
+                        $code = e($row['promo_code']);
+                        $name = e($row['promo_name']);
                         $price = formatPrice($row['promo_price']);
                         $calc_unit = getCalcUnit($row['calc_unit']);
                         echo "<li><a href='products.php?filter=promo_code&value=$code'>

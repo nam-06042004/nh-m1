@@ -1,25 +1,11 @@
 <?php
-session_start();
-$valid = true;
-if (!isset($_SESSION['username'])) {
-	$valid = false;
-} else {
-	require '../connect_db.php';
-	$user = $_SESSION['username'];
-	$sql = "SELECT account_type FROM account WHERE username = '$user'";
-	$result = $conn->query($sql);
-	if ($result->num_rows > 0) {
-		$type = $result->fetch_assoc()['account_type'];
-		if ($type == 0) {
-			$valid = false;
-		}
-	} else {
-		$valid = false;
-	}
-}
-
-if (!$valid) {
+require_once __DIR__ . '/../../connect_db.php';
+require_once __DIR__ . '/../../function/security.php';
+startSessionIfNeeded();
+$user = currentUsername();
+if ($user === null || !isAdmin($conn, $user)) {
 	header('location: ../');
+	exit();
 }
 ?>
 <!DOCTYPE html>
