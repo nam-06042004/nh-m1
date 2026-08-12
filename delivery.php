@@ -7,62 +7,94 @@ echo '<link rel="stylesheet" href="style/styledelivery.css">
 loadMenu();
 
 require_once 'function/price.php';
+require_once 'function/security.php';
 require 'connect_db.php';
 $username = $_SESSION['username'];
-$isBuyNow = isset($_GET['prod_id']) && isset($_GET['size']);
-$sql = "SELECT `fullname`,`phone_number`,`shipping_address` FROM `account` where username = '$username' ";
-$result = $conn->query($sql);
-if ($rows = $result->fetch_array()) {
+$allowed_sizes = array('s', 'm', 'x', 'l', 'xl');
+$buy_now_prod_id = isset($_GET['prod_id']) ? filter_var($_GET['prod_id'], FILTER_VALIDATE_INT) : false;
+$buy_now_size = isset($_GET['size']) && in_array($_GET['size'], $allowed_sizes, true) ? $_GET['size'] : null;
+$isBuyNow = $buy_now_prod_id !== false && $buy_now_size !== null;
+$stmt = $conn->prepare("SELECT `fullname`,`phone_number`,`shipping_address` FROM `account` where username = ?");
+$stmt->bind_param('s', $username);
+$stmt->execute();
+if ($rows = $stmt->get_result()->fetch_array()) {
+	$stmt->close();
 	$fullname = $rows[0];
 	$SDT = $rows[1];
 	$Address = $rows[2];
 	if (!empty($_POST)) {
-		$hoten = $_POST['fullname'];
-		$sodt = $_POST['SDT'];
-		$diachi = $_POST['Address'];
-		$sql = "UPDATE `account` SET `fullname`='$hoten', `phone_number`='$sodt',`shipping_address`='$diachi' WHERE username = '" . $username . "'";
-		$conn->query($sql);
+		$hoten = isset($_POST['fullname']) ? trim($_POST['fullname']) : '';
+		$sodt = isset($_POST['SDT']) ? trim($_POST['SDT']) : '';
+		$diachi = isset($_POST['Address']) ? trim($_POST['Address']) : '';
+		if ($hoten === '' || mb_strlen($hoten) > 50 || !preg_match('/^0[0-9]{9}$/', $sodt) || $diachi === '') {
+			echo '<script>alert("Thông tin giao hàng không hợp lệ!"); history.back();</script>';
+			exit();
+		}
+		$stmt = $conn->prepare("UPDATE `account` SET `fullname` = ?, `phone_number` = ?, `shipping_address` = ? WHERE username = ?");
+		$stmt->bind_param('ssss', $hoten, $sodt, $diachi, $username);
+		$stmt->execute();
+		$stmt->close();
 
         $sql = "SELECT product.prod_id, cart.size, cart.quantity, product.price, promotion.calc_unit, promo_price
                 FROM cart JOIN product ON cart.prod_id = product.prod_id LEFT JOIN promotion ON product.promo_code = promotion.promo_code
-                where username = '" . $_SESSION['username'] . "' ";
+                where username = ? ";
         if ($isBuyNow) {
-            $sql .= "AND product.prod_id = '".$_GET['prod_id']."' AND cart.size = '".$_GET['size']."'";
+            $sql .= "AND product.prod_id = ? AND cart.size = ?";
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param('sis', $username, $buy_now_prod_id, $buy_now_size);
+        } else {
+            $stmt = $conn->prepare($sql);
+            $stmt->bind_param('s', $username);
         }
 
-		$result = $conn->query($sql);
+		$stmt->execute();
+		$result = $stmt->get_result();
 		if ($result->num_rows > 0) {
-			$sql = "INSERT INTO `order`(`username`, `fullname`, `phone_number`, `shipping_address`, `pay_date`) VALUES ('$username', '$hoten', '$sodt', '$diachi', CURRENT_TIMESTAMP)";
-			$conn->query($sql);
-			$sql = "SELECT `order_id` FROM `order` ORDER by `order_id` DESC LIMIT 1";
-			$ketqua = $conn->query($sql)->fetch_array();
-            $lastOrderID = $ketqua[0];
+			$insert_order = $conn->prepare("INSERT INTO `order`(`username`, `fullname`, `phone_number`, `shipping_address`, `pay_date`) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)");
+			$insert_order->bind_param('ssss', $username, $hoten, $sodt, $diachi);
+			$insert_order->execute();
+			$insert_order->close();
+            $lastOrderID = $conn->insert_id;
+			$insert_detail = $conn->prepare("INSERT INTO `order-detail`(`order_id`, `prod_id`, `size`, `price`, `quantity`) VALUES (?, ?, ?, ?, ?)");
+			$update_product = $conn->prepare("UPDATE `product` INNER JOIN `cart` ON `product`.`prod_id` = `cart`.`prod_id`
+                        SET `product`.`quantity`= `product`.`quantity`-`cart`.`quantity`
+                        WHERE `product`.`prod_id` = ? AND `username` = ?");
 			while ($row = $result->fetch_array()) {
+				$prod_id = $row[0];
+				$size_col = $row[1];
 				$sl_giohang = $row[2];
 				$price_sp = $row[3];
 				$donvi = $row[4];
 				$magiamgia = $row[5];
 				$GiaSauGiam = getPrice($price_sp, $magiamgia, $donvi);
+				if (!in_array($size_col, $allowed_sizes, true)) {
+					continue;
+				}
 
-				$sql = "INSERT INTO `order-detail`(`order_id`, `prod_id`, `size`, `price`, `quantity`) VALUES ('$lastOrderID','$row[0]','$row[1]','$GiaSauGiam','$sl_giohang')";
-				$conn->query($sql);
+				$insert_detail->bind_param('iisdi', $lastOrderID, $prod_id, $size_col, $GiaSauGiam, $sl_giohang);
+				$insert_detail->execute();
 
-				$sql = "UPDATE `product` INNER JOIN `cart` ON `product`.`prod_id` = `cart`.`prod_id`
-                        SET `product`.`quantity`= `product`.`quantity`-`cart`.`quantity`
-                        WHERE `product`.`prod_id`= '$row[0]' AND `username` = '$username'";
-				$conn->query($sql);
+				$update_product->bind_param('is', $prod_id, $username);
+				$update_product->execute();
 
-				$sql = "UPDATE `size` INNER JOIN `cart` ON `size`.`prod_id` = `cart`.`prod_id`
-                        SET `size`.`$row[1]` = `size`.`$row[1]`-`cart`.`quantity`
-                        WHERE `cart`.`prod_id` = '$row[0]' AND `cart`.username = '$username'";
-				$conn->query($sql);
+				$update_size = $conn->prepare("UPDATE `size` INNER JOIN `cart` ON `size`.`prod_id` = `cart`.`prod_id`
+                        SET `size`.`$size_col` = `size`.`$size_col`-`cart`.`quantity`
+                        WHERE `cart`.`prod_id` = ? AND `cart`.username = ?");
+				$update_size->bind_param('is', $prod_id, $username);
+				$update_size->execute();
+				$update_size->close();
 			}
-            if(!isset($_GET['prod_id']) && !isset($_GET['size'])&& !isset($_GET['soluong']))
-			    $sql = "Delete from cart where username = '$username'";
-            else{
-                $sql="Delete from cart where username = '$username' and prod_id='".$_GET['prod_id']."' and size='".$_GET['size']."'";
+			$insert_detail->close();
+			$update_product->close();
+            if (!$isBuyNow) {
+			    $stmt = $conn->prepare("Delete from cart where username = ?");
+			    $stmt->bind_param('s', $username);
+            } else {
+                $stmt = $conn->prepare("Delete from cart where username = ? and prod_id = ? and size = ?");
+                $stmt->bind_param('sis', $username, $buy_now_prod_id, $buy_now_size);
             }
-			$conn->query($sql);
+			$stmt->execute();
+			$stmt->close();
 			echo '<script>
                     alert("Đã thanh toán thành công!");
                     location.href = "./";
@@ -83,17 +115,17 @@ if ($rows = $result->fetch_array()) {
             <div class="delivery-conten-above-input-1">
                 <div class="delivery-conten-above-input-item">
                     <label class = "itemsthongtin1" for="fullname">Họ tên </label>
-                    <input name="fullname" id="fullname" value="<?php echo "$fullname" ?>" type="text" >
+                    <input name="fullname" id="fullname" value="<?php echo e($fullname) ?>" type="text" >
                 </div>
                 <div class="delivery-conten-above-input-item">
                     <label class = "itemsthongtin2" for="SDT">Số điện thoại </label>
-                    <input class="thongtinsdt" name="SDT" id="SDT" value="<?php echo "$SDT" ?>" type="text" >
+                    <input class="thongtinsdt" name="SDT" id="SDT" value="<?php echo e($SDT) ?>" type="text" >
                 </div>
             </div>
             <div class="delivery-conten-above-input-2">
                 <div class="delivery-conten-above-input-item">
                     <label class="diachigiaohang" for="Address">Địa chỉ giao hàng </label>
-                    <textarea name="Address" id="Address"><?php echo "$Address" ?></textarea>
+                    <textarea name="Address" id="Address"><?php echo e($Address) ?></textarea>
                 </div>
             </div>
         </div>
@@ -113,8 +145,11 @@ if ($rows = $result->fetch_array()) {
                 if ($isBuyNow) {
                 	$sql = "SELECT product.prod_name, cart.quantity, cart.size, product.price, promotion.calc_unit, promo_price
                             FROM cart JOIN product ON cart.prod_id = product.prod_id LEFT JOIN promotion ON product.promo_code = promotion.promo_code
-                            where username = '" . $_SESSION['username'] . "' AND cart.prod_id='" . $_GET['prod_id'] . "' AND cart.size='" . $_GET['size'] . "'";
-                	$result = $conn->query($sql);
+                            where username = ? AND cart.prod_id = ? AND cart.size = ?";
+                	$stmt = $conn->prepare($sql);
+                	$stmt->bind_param('sis', $username, $buy_now_prod_id, $buy_now_size);
+                	$stmt->execute();
+                	$result = $stmt->get_result();
                 	if ($result->num_rows > 0) {
                 		$tongtien = 0;
                 		while ($rows = $result->fetch_array()) {
@@ -125,10 +160,13 @@ if ($rows = $result->fetch_array()) {
                 			$GiaSauGiam = getPrice($price_sp, $gia, $donvi) * $sl_giohang;
                 			$numberformat = number_format($GiaSauGiam, 0, '', '.');
                 			$tongtien = $tongtien + $GiaSauGiam;
+                    		$prod_name = e($rows[0]);
+                    		$so_luong = e($rows[1]);
+                    		$size_label = e($rows[2]);
                     		echo "<tr>
-                                    <td>$rows[0]</td>
-                                    <td>$rows[1]</td>
-                                    <td class='size'>$rows[2]</td>
+                                    <td>$prod_name</td>
+                                    <td>$so_luong</td>
+                                    <td class='size'>$size_label</td>
                                     <td class='thanhtien'><p>$numberformat<sup>đ</sup></p></td>
                                 </tr>";
                 		}
@@ -136,8 +174,11 @@ if ($rows = $result->fetch_array()) {
                 } else {
                 	$sql = "SELECT product.prod_name, cart.quantity, cart.size, product.price,  promotion.calc_unit, promo_price
                             FROM cart JOIN product ON cart.prod_id = product.prod_id LEFT JOIN promotion ON product.promo_code = promotion.promo_code
-                            where username = '" . $_SESSION['username'] . "' ";
-                	$result = $conn->query($sql);
+                            where username = ? ";
+                	$stmt = $conn->prepare($sql);
+                	$stmt->bind_param('s', $username);
+                	$stmt->execute();
+                	$result = $stmt->get_result();
                 	$tongtien = 0;
                 	if ($result->num_rows > 0) {
                 		while ($rows = $result->fetch_array()) {
@@ -148,10 +189,13 @@ if ($rows = $result->fetch_array()) {
                 			$GiaSauGiam = getPrice($price_sp, $gia, $donvi) * $sl_giohang;
                 			$numberformat = formatPrice($GiaSauGiam);
                 			$tongtien = $tongtien + $GiaSauGiam;
+                			$prod_name = e($rows[0]);
+                			$so_luong = e($rows[1]);
+                			$size_label = e($rows[2]);
                 			echo "<tr>
-                                <td>$rows[0]</td>
-                                <td>$rows[1]</td>
-                                <td class='size'>$rows[2]</td>
+                                <td>$prod_name</td>
+                                <td>$so_luong</td>
+                                <td class='size'>$size_label</td>
                                 <td class='thanhtien'><p>$numberformat<sup>đ</sup></p></td>
                             </tr>";
                 		}

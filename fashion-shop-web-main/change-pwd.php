@@ -1,16 +1,28 @@
 <?php
 require_once 'site.php';
 require 'connect_db.php';
+require_once 'function/security.php';
 if (!empty($_POST['username']) && !empty($_POST['password_cu']) && !empty($_POST['password_moi'])) {
+	$sessionUser = requireLogin();
 	$username = $_POST['username'];
-	$password_cu = md5($_POST['password_cu']);
-	$password_moi = md5($_POST['password_moi']);
-	$sql = "SELECT account_type FROM account WHERE username ='" . $username . "' AND password ='" . $password_cu . "'";
-	$row = mysqli_query($conn, $sql);
-	$count = mysqli_num_rows($row);
-	if ($count > 0) {
-		$sql_update = mysqli_query($conn, "UPDATE account SET password ='" . $password_moi . "' WHERE username = '$username'");
-		$type = $row->fetch_assoc()['account_type'];
+	$password_cu = $_POST['password_cu'];
+	$password_moi = $_POST['password_moi'];
+	$stmt = $conn->prepare('SELECT account_type, password FROM account WHERE username = ? LIMIT 1');
+	$stmt->bind_param('s', $username);
+	$stmt->execute();
+	$account = $stmt->get_result()->fetch_assoc();
+	$stmt->close();
+	$valid = $username === $sessionUser
+		&& $account !== null
+		&& verifyPassword($password_cu, $account['password'])
+		&& preg_match('/^[A-Za-z0-9]{5,20}$/', $password_moi);
+	if ($valid) {
+		$hash = hashPassword($password_moi);
+		$stmt = $conn->prepare('UPDATE account SET password = ? WHERE username = ?');
+		$stmt->bind_param('ss', $hash, $username);
+		$stmt->execute();
+		$stmt->close();
+		$type = (int) $account['account_type'];
 		echo "<script>
                     alert('Đổi mật khẩu thành công!');
                     if ($type == 0) {

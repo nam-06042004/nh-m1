@@ -5,13 +5,21 @@
     require_once 'modules/menu.php';
     require_once "connect_db.php";
     require_once 'function/price.php';
+    require_once 'function/security.php';
     include_once 'function/image.php';
-    $sql_chitiet = "SELECT * FROM product JOIN description ON product.prod_id = description.prod_id
+    $prod_id = isset($_GET['product-id']) ? filter_var($_GET['product-id'], FILTER_VALIDATE_INT) : false;
+    if ($prod_id === false) {
+        http_response_code(400);
+        exit('Sản phẩm không hợp lệ');
+    }
+    $stmt = $conn->prepare("SELECT * FROM product JOIN description ON product.prod_id = description.prod_id
             JOIN size ON product.prod_id = size.prod_id
             LEFT JOIN promotion on product.promo_code=promotion.promo_code
-            WHERE product.prod_id =" . $_GET['product-id'];
-    $query_chitiet = mysqli_query($conn, $sql_chitiet);
-    if ($row = mysqli_fetch_array($query_chitiet)) {
+            WHERE product.prod_id = ?");
+    $stmt->bind_param('i', $prod_id);
+    $stmt->execute();
+    $query_chitiet = $stmt->get_result();
+    if ($row = $query_chitiet->fetch_array(MYSQLI_BOTH)) {
     	$tiensaugiam = getPrice($row['price'], $row['promo_price'], $row['calc_unit']);
     	$tiensaugiam = formatPrice($tiensaugiam);
     	$loaigg = getCalcUnit($row['calc_unit']);
@@ -39,29 +47,31 @@
 			</div>
 	    </div>
         <div class="product-detail__info"><?php echo'
-			<h1 prod_id=' . $row['prod_id'] . ' class="product-detail__name">' . $row['prod_name'] . '</h1>
+			<h1 prod_id="' . e($row['prod_id']) . '" class="product-detail__name">' . e($row['prod_name']) . '</h1>
 			<div class="product-detail__price">';
         	if ($tiensaugiam == $tiengoc) {
         		echo '<span>' . $tiengoc . 'đ</span>';
         	} else {
         		echo '<span>' . $tiensaugiam . 'đ</span>
         		      <span class="price--normal">' . $tiengoc . 'đ </span>
-        		      <span class="price--discount">' . $row['promo_price'] . $loaigg . '</span>';
+        		      <span class="price--discount">' . e($row['promo_price']) . $loaigg . '</span>';
         	}
         	echo '
         		</div>
         		<div class="product-detail__size">
         			<p>Size: <span></span></p>';
-        	$sqlmax = "SELECT * from size where prod_id='" . $row['prod_id'] . "'";
-        	$slmax = mysqli_query($conn, $sqlmax);
-        	$rowslmax = mysqli_fetch_assoc($slmax);
+        	$stmt = $conn->prepare('SELECT * from size where prod_id = ?');
+        	$stmt->bind_param('i', $prod_id);
+        	$stmt->execute();
+        	$rowslmax = $stmt->get_result()->fetch_assoc();
+        	$stmt->close();
         	$max = 0;
         	array_shift($rowslmax);
         	forEach ($rowslmax as $key => $value) {
         		if ($value == 0) {
-        			echo '<span title="Hết hàng">' . $key . '</span>';
+        			echo '<span title="Hết hàng">' . e($key) . '</span>';
         		} else {
-        			echo '<span class="option">' . $key . '</span>';
+        			echo '<span class="option">' . e($key) . '</span>';
         			if ($value > $max) {
         				$max = $value;
         			}
@@ -74,7 +84,7 @@
     			<div>
     				<i class="fa-solid fa-minus"></i>
                     <?php echo '
-    				<input type="number" name="quantity" id="quantity" min="1" max=' . $max . ' value="1" readonly>'; ?>
+    				<input type="number" name="quantity" id="quantity" min="1" max="' . (int) $max . '" value="1" readonly>'; ?>
     				<i class="fa-solid fa-plus"></i>
     			</div>
     		</div>

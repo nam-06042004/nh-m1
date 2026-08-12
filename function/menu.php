@@ -1,4 +1,6 @@
 <?php
+    require_once __DIR__ . '/security.php';
+
     function getSubCates($cates, $id) {
         $cateTree = array();
         foreach ($cates as $key => $sub_cate) {
@@ -16,8 +18,8 @@
 
     function showCategory($cateTree, $level) {
         foreach ($cateTree as $cate) {
-            $cate_id = $cate['cate_id'];
-            $cate_name = $cate['cate_name'];
+            $cate_id = (int) $cate['cate_id'];
+            $cate_name = e($cate['cate_name']);
             echo "<li><a href='products.php?filter=cate_id&value=$cate_id'>$cate_name</a>";
             if (!empty($cate['children'])) {
                 if ($cate['parent_cate_id'] == 0) {
